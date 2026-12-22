@@ -105,8 +105,8 @@
     is convenient for one-off runs from the folder you want the
     backup in, but is tied to the shell's current location and does
     not survive a second run in the same folder. See the .EXAMPLE
-    section for other common patterns, including timestamped and
-    absolute paths.
+    section for dynamically generated timestamped and numbered
+    destination directories, as well as absolute paths.
 
 .PARAMETER ReparsePointMode
     Skip (default) omits source reparse points and records warnings.
@@ -268,14 +268,15 @@
     choose the name yourself.
 
 .EXAMPLE
-    PS> $dest = Join-Path ([Environment]::GetFolderPath('MyDocuments')) `
-            ('WMP-Backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-    PS> .\Backup-WMPLibrary.ps1 -Destination $dest
+    PS> .\Backup-WMPLibrary.ps1 -Destination (Join-Path 'D:\Backups' `
+            ('WMP-' + (Get-Date -Format 'yyyyMMdd-HHmmss')))
 
-    Stores each run in the user's Documents folder under a unique
-    timestamped name. Recommended for regular unattended backups: the
-    path is predictable, the location is easy to find in Explorer,
-    and repeated runs never collide on "Destination already exists".
+    Creates a backup in a directory whose name includes the script
+    start time, for example D:\Backups\WMP-20261221-193000.
+    Every run gets a new destination, so previous backups are kept
+    without needing -Force. The D:\Backups parent directory must
+    already exist. The timestamp has one-second precision; do not
+    launch two instances in the same second with the same parent path.
 
 .EXAMPLE
     PS> $dest = Join-Path $env:USERPROFILE `
@@ -283,19 +284,27 @@
     PS> .\Backup-WMPLibrary.ps1 -Destination $dest -SkipArtCache -SkipTranscodedFilesCache
 
     Stores each run in the user's profile root under a timestamped
-    name. Same advantages as the Documents variant, but keeps the
-    profile root as the anchor rather than the Documents folder. The
+    name. Same advantages as the timestamped example above, but
+    keeps the profile root as the anchor rather than D:\Backups. The
     two cache switches make this a fast metadata-only backup.
 
 .EXAMPLE
-    PS> .\Backup-WMPLibrary.ps1 -Destination (Join-Path $PWD `
-            ('WMP-Backup-' + (1..999 | `
-            Where-Object { -not (Test-Path -LiteralPath (Join-Path $PWD "WMP-Backup-$_")) } |`
-            Select-Object -First 1)))
+    PS> $backupRoot = 'D:\Backups'
+    PS> $number = 1
+    PS> do {
+    >>     $dest = Join-Path $backupRoot ('WMP-Backup-{0:D3}' -f $number)
+    >>     $number++
+    >> } while (Test-Path -LiteralPath $dest)
+    PS> .\Backup-WMPLibrary.ps1 -Destination $dest
 
-    Stores the backup in a folder with an automatically incremented
-    sequence number. The 1..999 range is the search window; increase
-    the upper bound if you expect more than 999 backups.
+    Finds the first unused numbered directory and passes its full path
+    to -Destination. For example, if WMP-Backup-001 and
+    WMP-Backup-002 already exist, the next run uses WMP-Backup-003.
+    The numbering is not limited to three digits: the D3 format is a
+    minimum width, so 1000 and higher are also handled. The parent
+    directory must already exist. If another process creates the same
+    directory after the check but before this script starts, the script
+    safely refuses to overwrite it; run the selection block again.
 
 .EXAMPLE
     PS> $dest = Join-Path $env:USERPROFILE 'WMP-Backup'
